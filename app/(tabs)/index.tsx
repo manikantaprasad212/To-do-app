@@ -1,75 +1,190 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
 
-import { HelloWave } from '@/components/HelloWave';
-import ParallaxScrollView from '@/components/ParallaxScrollView';
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
+import { createHomeStyles } from "@/assets/styles/home.styles";
+import AgendaInput from "@/components/AgendaInput";
+import EmptyState from "@/components/EmptyState";
+import Header from "@/components/Header";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import { api } from "@/convex/_generated/api";
+import { Doc, Id } from "@/convex/_generated/dataModel";
+import useTheme from "@/hooks/useTheme";
+import { Ionicons } from "@expo/vector-icons";
+import { useMutation, useQuery } from "convex/react";
+import { LinearGradient } from "expo-linear-gradient";
+import { useState } from "react";
+import { Alert, FlatList, StatusBar, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-export default function HomeScreen() {
+type Agenda = Doc<"agendapro">
+
+export default function Index() {
+  const { colors} = useTheme();
+
+  const [editingId, setEditingId] = useState<Id<"agendapro"> | null>(null);
+  const [editText, setEditText] = useState("");
+
+  const homeStyles = createHomeStyles(colors);
+
+    const agendapro = useQuery(api.agendapro.getAgendapro);
+    const toggleAgenda = useMutation(api.agendapro.toggleAgendapro)
+    const deleteAgenda = useMutation(api.agendapro.deleteAgendapro);
+    const updateAgenda = useMutation(api.agendapro.updateAgendapro);
+
+    const isLoading = agendapro === undefined
+
+
+    if(isLoading) return <LoadingSpinner />
+
+    const handleToggleAgenda = async (id:Id<"agendapro">) => {
+      try {
+        await toggleAgenda({id});
+      } catch (error) {
+        console.log("Error toggling Agenda", error);
+      Alert.alert("Error", "Failed to toggle Agenda");
+      }
+
+    };
+
+    const handleDeleteAgenda = async (id:Id<"agendapro">) => {
+     Alert.alert("Delete Agenda","Are you sure you want to delete this Agenda?", [
+      {text:"Cancel", style:"cancel"},
+      {text:"Delete", style:"destructive", onPress: () => deleteAgenda({id})},
+     ])
+    }
+
+    const handleEditAgenda = (agenda:Agenda) => {
+        setEditText(agenda.text)
+        setEditingId(agenda._id)
+    }
+
+     const handleSaveEdit = async () => {
+    if(editingId ) {
+      try {
+        await updateAgenda({id:editingId, text:editText.trim()})
+        setEditingId(null)
+        setEditText("")
+      } catch (error) {
+         console.log("Error updating agenda", error);
+        Alert.alert("Error", "Failed to update agenda");
+      }
+    }
+     }
+     
+      const handleCancelEdit = () => {
+            setEditingId(null);
+            setEditText("");
+      }
+
+    const renderAgendaItem = ({item}: {item:Agenda}) => {
+      const isEditing = editingId === item._id
+      return (
+        <View style={homeStyles.todoItemWrapper}>
+          <LinearGradient
+           colors={colors.gradients.surface}
+          style={homeStyles.todoItem}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          >
+
+            <TouchableOpacity
+                 style={homeStyles.checkbox}
+                  activeOpacity={0.7}
+                  onPress={() => handleToggleAgenda(item._id)}
+            >
+              <LinearGradient
+               colors={item.isCompleted ? colors.gradients.success : colors.gradients.muted}
+               style={[
+                homeStyles.checkboxInner,
+                { borderColor: item.isCompleted ? "transparent" : colors.border },
+              ]}
+              >
+
+                  {item.isCompleted && <Ionicons name="checkmark" size={18} color="#fff" />}
+              </LinearGradient>
+            </TouchableOpacity>
+
+            {isEditing ? (
+               <View style={homeStyles.editContainer}>
+              <TextInput
+                style={homeStyles.editInput}
+                value={editText}
+                onChangeText={setEditText}
+                autoFocus
+                multiline
+                placeholder="Edit your agenda..."
+                placeholderTextColor={colors.textMuted}
+              />
+               <View style={homeStyles.editButtons}>
+                <TouchableOpacity onPress={handleSaveEdit} activeOpacity={0.8}>
+                  <LinearGradient colors={colors.gradients.success} style={homeStyles.editButton}>
+                    <Ionicons name="checkmark" size={16} color="#fff" />
+                    <Text style={homeStyles.editButtonText}>Save</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+
+                <TouchableOpacity onPress={handleCancelEdit} activeOpacity={0.8}>
+                  <LinearGradient colors={colors.gradients.muted} style={homeStyles.editButton}>
+                    <Ionicons name="close" size={16} color="#fff" />
+                    <Text style={homeStyles.editButtonText}>Cancel</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+              </View>
+            ) : (
+               <View style={homeStyles.todoTextContainer}>
+                 <Text 
+                   style = {[
+                    homeStyles.todoText,
+                    item.isCompleted && {
+                      textDecorationLine: "line-through",
+                      color: colors.textMuted,
+                      opacity:0.6,
+                    },
+                   ]}
+                 >
+                  {item.text}
+                 </Text>
+
+                  <View style={homeStyles.todoActions}>
+                <TouchableOpacity onPress={() => handleEditAgenda(item)} activeOpacity={0.8}>
+                  <LinearGradient colors={colors.gradients.warning} style={homeStyles.actionButton}>
+                    <Ionicons name="pencil" size={14} color="#fff" />
+                  </LinearGradient>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => handleDeleteAgenda(item._id)} activeOpacity={0.8}>
+                  <LinearGradient colors={colors.gradients.danger} style={homeStyles.actionButton}>
+                    <Ionicons name="trash" size={14} color="#fff" />
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+
+             </View>
+            )}
+          </LinearGradient>
+
+        </View>
+      )
+    }
+ 
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+    <LinearGradient colors={colors.gradients.background} style={homeStyles.container}>
+    <StatusBar  barStyle={colors.statusBarStyle}/>
+    <SafeAreaView
+      style={homeStyles.safeArea}
+    >
+      <Header />
+
+        <AgendaInput />
+        <FlatList 
+         data= {agendapro}
+         renderItem={renderAgendaItem}
+         keyExtractor={(item) => item._id}
+         style={homeStyles.todoList}
+         contentContainerStyle={homeStyles.todoListContent}
+         ListEmptyComponent={<EmptyState />}
+         // showsVerticalScrollIndicator={false}
+          />
+    </SafeAreaView>
+    </LinearGradient>
   );
 }
 
-const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
-});
